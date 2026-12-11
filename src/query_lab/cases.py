@@ -93,6 +93,31 @@ CASES: list[Case] = [
         expect_after=("Index Only Scan using ix_fact_orders_customer_history",),
         forbid_after=("Seq Scan",),
     ),
+    Case(
+        id="03",
+        slug="03_cohort_retention_rewrite",
+        title="Cohort retention matrix",
+        technique="Rewrite: CTEs and a window function instead of correlated subqueries",
+        problem=(
+            "The retention heatmap was written the obvious way: one correlated subquery for "
+            "each cell's cohort size and another for its active customers. PostgreSQL runs "
+            "them once per cell, so the orders table is scanned about 60 times per page load."
+        ),
+        fix=(
+            "Read the orders once. A `customers` CTE tags each customer with their cohort and "
+            "gets the cohort size from `COUNT(*) OVER (PARTITION BY cohort_month)`, an "
+            "`activity` CTE lists each customer's active months (only the 7 months the matrix "
+            "shows), and a `grid` CTE lists every cell so empty cells still show 0. A single "
+            "GROUP BY then fills the matrix."
+        ),
+        tradeoff=(
+            "No storage or write cost: the database is unchanged. The cost is in maintenance: "
+            "the rewrite is longer than the naive version, so it is kept in version control "
+            "with a test that checks it returns exactly the same matrix."
+        ),
+        expect_after=("WindowAgg",),
+        forbid_after=("SubPlan",),
+    ),
 ]
 
 CASES_BY_ID = {case.id: case for case in CASES}

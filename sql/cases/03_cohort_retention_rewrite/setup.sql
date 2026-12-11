@@ -1,0 +1,1 @@
+-- A pure rewrite: no new database objects.

@@ -1,0 +1,49 @@
+Incremental Sort  (cost=79239.48..1601677.40 rows=54 width=24) (actual time=4370.174..8061.588 rows=63 loops=1)
+  Sort Key: dim_customer.cohort_month, m.month_number
+  Presorted Key: dim_customer.cohort_month
+  Full-sort Groups: 2  Sort Method: quicksort  Average Memory: 26kB  Peak Memory: 26kB
+  Buffers: shared hit=10161007
+  ->  Nested Loop  (cost=10037.81..1601675.93 rows=54 width=24) (actual time=155.107..8061.485 rows=63 loops=1)
+        Join Filter: ((dim_customer.cohort_month + make_interval(0, m.month_number, 0, 0, 0, 0, '0'::double precision)) <= '2026-11-01'::date)
+        Rows Removed by Join Filter: 21
+        Buffers: shared hit=10161007
+        ->  Unique  (cost=10037.80..10484.78 rows=23 width=4) (actual time=13.737..20.404 rows=12 loops=1)
+              Buffers: shared hit=811
+              ->  Sort  (cost=10037.80..10261.29 rows=89395 width=4) (actual time=13.734..16.865 rows=89277 loops=1)
+                    Sort Key: dim_customer.cohort_month
+                    Sort Method: quicksort  Memory: 3073kB
+                    Buffers: shared hit=811
+                    ->  Seq Scan on dim_customer  (cost=0.00..2686.00 rows=89395 width=4) (actual time=0.003..7.920 rows=89277 loops=1)
+                          Filter: (cohort_month >= '2025-12-01'::date)
+                          Rows Removed by Filter: 60723
+                          Buffers: shared hit=811
+        ->  Function Scan on generate_series m  (cost=0.00..0.07 rows=7 width=4) (actual time=0.001..0.005 rows=7 loops=12)
+        SubPlan 1
+          ->  Aggregate  (cost=2702.30..2702.32 rows=1 width=8) (actual time=6.010..6.010 rows=1 loops=63)
+                Buffers: shared hit=51093
+                ->  Seq Scan on dim_customer x  (cost=0.00..2686.00 rows=6522 width=0) (actual time=0.003..5.702 rows=7302 loops=63)
+                      Filter: (cohort_month = dim_customer.cohort_month)
+                      Rows Removed by Filter: 142698
+                      Buffers: shared hit=51093
+        SubPlan 2
+          ->  Aggregate  (cost=26764.10..26764.11 rows=1 width=8) (actual time=121.612..121.613 rows=1 loops=63)
+                Buffers: shared hit=10109103
+                ->  Sort  (cost=26763.47..26763.78 rows=126 width=4) (actual time=121.140..121.316 rows=5194 loops=63)
+                      Sort Key: o.customer_key
+                      Sort Method: quicksort  Memory: 1537kB
+                      Buffers: shared hit=10109103
+                      ->  Nested Loop  (cost=0.42..26759.07 rows=126 width=4) (actual time=39.171..120.442 rows=5194 loops=63)
+                            Buffers: shared hit=10109103
+                            ->  Seq Scan on fact_orders o  (cost=0.00..24133.37 rows=2905 width=4) (actual time=39.124..75.448 rows=38572 loops=63)
+                                  Filter: ((status <> 'cancelled'::text) AND (order_date >= (dim_customer.cohort_month + make_interval(0, m.month_number, 0, 0, 0, 0, '0'::double precision))) AND (order_date < (dim_customer.cohort_month + make_interval(0, (m.month_number + 1), 0, 0, 0, 0, '0'::double precision))))
+                                  Rows Removed by Filter: 560158
+                                  Buffers: shared hit=388899
+                            ->  Index Scan using dim_customer_pkey on dim_customer x_1  (cost=0.42..0.90 rows=1 width=4) (actual time=0.001..0.001 rows=0 loops=2430051)
+                                  Index Cond: (customer_key = o.customer_key)
+                                  Filter: (cohort_month = dim_customer.cohort_month)
+                                  Rows Removed by Filter: 1
+                                  Buffers: shared hit=9720204
+Planning:
+  Buffers: shared hit=8
+Planning Time: 0.264 ms
+Execution Time: 8061.899 ms
