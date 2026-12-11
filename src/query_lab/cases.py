@@ -118,6 +118,33 @@ CASES: list[Case] = [
         expect_after=("WindowAgg",),
         forbid_after=("SubPlan",),
     ),
+    Case(
+        id="04",
+        slug="04_top_products_window",
+        title="Top 5 products per category",
+        technique="ROW_NUMBER() window plus a supporting index",
+        problem=(
+            "The 'top sellers' widget uses a correlated LIMIT subquery: for each of the 6 "
+            "categories it joins all 1.5 million order lines to their orders and products, "
+            "filters to the last 30 days and keeps the top 5. The same order data is read six "
+            "times."
+        ),
+        fix=(
+            "Aggregate the last 30 days of revenue per product once, then rank products inside "
+            "each category with `ROW_NUMBER() OVER (PARTITION BY category ORDER BY revenue DESC)` "
+            "and keep ranks 1 to 5. A supporting B-tree index on `fact_orders(order_date)` finds "
+            "the last 30 days of orders without scanning the table. The order lines are still "
+            "scanned, but once instead of six times."
+        ),
+        tradeoff=(
+            "The rewrite is free. The date index costs disk space and some time on every "
+            "insert (see the write test), but most date-filtered dashboard queries can use it, "
+            "so it pays for itself beyond this one widget."
+        ),
+        write_table="fact_orders",
+        expect_after=("WindowAgg", "ix_fact_orders_order_date"),
+        forbid_after=("SubPlan",),
+    ),
 ]
 
 CASES_BY_ID = {case.id: case for case in CASES}

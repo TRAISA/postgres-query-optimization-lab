@@ -1,0 +1,67 @@
+Sort  (cost=26066.20..26069.20 rows=1200 width=61) (actual time=102.785..103.464 rows=30 loops=1)
+  Sort Key: ranked.category_name, ranked.revenue DESC, ranked.product_key
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=5103 read=8875
+  ->  Subquery Scan on ranked  (cost=25546.67..26004.82 rows=1200 width=61) (actual time=101.307..103.434 rows=30 loops=1)
+        Buffers: shared hit=5103 read=8875
+        ->  WindowAgg  (cost=25546.67..25992.82 rows=1200 width=73) (actual time=101.306..103.429 rows=30 loops=1)
+              Run Condition: (row_number() OVER (?) <= 5)
+              Buffers: shared hit=5103 read=8875
+              ->  Incremental Sort  (cost=25546.67..25968.82 rows=1200 width=65) (actual time=101.293..103.255 rows=1200 loops=1)
+                    Sort Key: c.category_key, (sum(i.line_amount)) DESC, p.product_key
+                    Presorted Key: c.category_key
+                    Full-sort Groups: 6  Sort Method: quicksort  Average Memory: 29kB  Peak Memory: 29kB
+                    Pre-sorted Groups: 6  Sort Method: quicksort  Average Memory: 40kB  Peak Memory: 40kB
+                    Buffers: shared hit=5103 read=8875
+                    ->  Nested Loop  (cost=25465.27..25907.84 rows=1200 width=65) (actual time=97.698..102.466 rows=1200 loops=1)
+                          Join Filter: (c.category_key = p.category_key)
+                          Rows Removed by Join Filter: 6000
+                          Buffers: shared hit=5103 read=8875
+                          ->  Index Scan using dim_product_category_pkey on dim_product_category c  (cost=0.13..3.52 rows=6 width=12) (actual time=0.010..0.019 rows=6 loops=1)
+                                Buffers: shared hit=2
+                          ->  Materialize  (cost=25465.14..25799.32 rows=1200 width=57) (actual time=16.278..16.980 rows=1200 loops=6)
+                                Buffers: shared hit=5101 read=8875
+                                ->  Hash Join  (cost=25465.14..25793.32 rows=1200 width=57) (actual time=97.662..101.239 rows=1200 loops=1)
+                                      Hash Cond: (i.product_key = p.product_key)
+                                      Buffers: shared hit=5101 read=8875
+                                      ->  Finalize GroupAggregate  (cost=25425.14..25738.16 rows=1200 width=36) (actual time=97.336..100.667 rows=1200 loops=1)
+                                            Group Key: i.product_key
+                                            Buffers: shared hit=5088 read=8875
+                                            ->  Gather Merge  (cost=25425.14..25705.16 rows=2400 width=36) (actual time=97.324..98.641 rows=3600 loops=1)
+                                                  Workers Planned: 2
+                                                  Workers Launched: 2
+                                                  Buffers: shared hit=5088 read=8875
+                                                  ->  Sort  (cost=24425.11..24428.11 rows=1200 width=36) (actual time=93.478..93.557 rows=1200 loops=3)
+                                                        Sort Key: i.product_key
+                                                        Sort Method: quicksort  Memory: 161kB
+                                                        Buffers: shared hit=5088 read=8875
+                                                        Worker 0:  Sort Method: quicksort  Memory: 161kB
+                                                        Worker 1:  Sort Method: quicksort  Memory: 161kB
+                                                        ->  Partial HashAggregate  (cost=24348.74..24363.74 rows=1200 width=36) (actual time=92.865..93.148 rows=1200 loops=3)
+                                                              Group Key: i.product_key
+                                                              Batches: 1  Memory Usage: 577kB
+                                                              Buffers: shared hit=5074 read=8875
+                                                              Worker 0:  Batches: 1  Memory Usage: 577kB
+                                                              Worker 1:  Batches: 1  Memory Usage: 577kB
+                                                              ->  Parallel Hash Join  (cost=2642.85..23957.92 rows=78163 width=10) (actual time=66.343..81.586 rows=60357 loops=3)
+                                                                    Hash Cond: (i.order_id = o.order_id)
+                                                                    Buffers: shared hit=5074 read=8875
+                                                                    ->  Parallel Seq Scan on fact_order_items i  (cost=0.00..19600.12 rows=653312 width=18) (actual time=0.030..29.203 rows=522650 loops=3)
+                                                                          Buffers: shared hit=4192 read=8875
+                                                                    ->  Parallel Hash  (cost=2116.14..2116.14 rows=42137 width=8) (actual time=7.769..7.770 rows=23084 loops=3)
+                                                                          Buckets: 131072  Batches: 1  Memory Usage: 3776kB
+                                                                          Buffers: shared hit=852
+                                                                          ->  Parallel Index Scan using ix_fact_orders_order_date on fact_orders o  (cost=0.42..2116.14 rows=42137 width=8) (actual time=0.020..3.421 rows=23084 loops=3)
+                                                                                Index Cond: ((order_date >= '2026-11-01'::date) AND (order_date <= '2026-11-30'::date))
+                                                                                Filter: (status <> 'cancelled'::text)
+                                                                                Rows Removed by Filter: 716
+                                                                                Buffers: shared hit=852
+                                      ->  Hash  (cost=25.00..25.00 rows=1200 width=25) (actual time=0.313..0.314 rows=1200 loops=1)
+                                            Buckets: 2048  Batches: 1  Memory Usage: 86kB
+                                            Buffers: shared hit=13
+                                            ->  Seq Scan on dim_product p  (cost=0.00..25.00 rows=1200 width=25) (actual time=0.006..0.106 rows=1200 loops=1)
+                                                  Buffers: shared hit=13
+Planning:
+  Buffers: shared hit=29
+Planning Time: 0.689 ms
+Execution Time: 103.799 ms

@@ -1,0 +1,44 @@
+Sort  (cost=306235.56..306235.63 rows=30 width=61) (actual time=1322.553..1322.557 rows=30 loops=1)
+  Sort Key: cat.category_name, (sum(i.line_amount)) DESC, p.product_key
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=21996 read=62658
+  ->  Nested Loop  (cost=51038.90..306234.82 rows=30 width=61) (actual time=249.352..1322.528 rows=30 loops=1)
+        Buffers: shared hit=21996 read=62658
+        ->  Seq Scan on dim_product_category cat  (cost=0.00..1.06 rows=6 width=12) (actual time=0.003..0.007 rows=6 loops=1)
+              Buffers: shared hit=1
+        ->  Limit  (cost=51038.90..51038.91 rows=5 width=53) (actual time=220.415..220.416 rows=5 loops=6)
+              Buffers: shared hit=21995 read=62658
+              ->  Sort  (cost=51038.90..51039.40 rows=200 width=53) (actual time=220.411..220.412 rows=5 loops=6)
+                    Sort Key: (sum(i.line_amount)) DESC, p.product_key
+                    Sort Method: top-N heapsort  Memory: 25kB
+                    Buffers: shared hit=21995 read=62658
+                    ->  HashAggregate  (cost=51033.08..51035.58 rows=200 width=53) (actual time=220.286..220.322 rows=200 loops=6)
+                          Group Key: p.product_key
+                          Batches: 1  Memory Usage: 160kB
+                          Buffers: shared hit=21995 read=62658
+                          ->  Hash Join  (cost=17543.56..50882.37 rows=30142 width=27) (actual time=172.566..215.849 rows=30178 loops=6)
+                                Hash Cond: (i.product_key = p.product_key)
+                                Buffers: shared hit=21995 read=62658
+                                ->  Hash Join  (cost=17513.06..50375.45 rows=180853 width=10) (actual time=172.470..204.532 rows=181071 loops=6)
+                                      Hash Cond: (i.order_id = o.order_id)
+                                      Buffers: shared hit=21917 read=62658
+                                      ->  Seq Scan on fact_order_items i  (cost=0.00..28746.49 rows=1567949 width=18) (actual time=0.013..78.601 rows=1567949 loops=6)
+                                            Buffers: shared hit=15744 read=62658
+                                      ->  Hash  (cost=16649.88..16649.88 rows=69054 width=8) (actual time=56.815..56.816 rows=69252 loops=1)
+                                            Buckets: 131072  Batches: 1  Memory Usage: 3730kB
+                                            Buffers: shared hit=6173
+                                            ->  Seq Scan on fact_orders o  (cost=0.00..16649.88 rows=69054 width=8) (actual time=36.730..45.508 rows=69252 loops=1)
+                                                  Filter: ((status <> 'cancelled'::text) AND (order_date >= '2026-11-01'::date) AND (order_date <= '2026-11-30'::date))
+                                                  Rows Removed by Filter: 529478
+                                                  Buffers: shared hit=6173
+                                ->  Hash  (cost=28.00..28.00 rows=200 width=21) (actual time=0.086..0.086 rows=200 loops=6)
+                                      Buckets: 1024  Batches: 1  Memory Usage: 19kB
+                                      Buffers: shared hit=78
+                                      ->  Seq Scan on dim_product p  (cost=0.00..28.00 rows=200 width=21) (actual time=0.003..0.061 rows=200 loops=6)
+                                            Filter: (category_key = cat.category_key)
+                                            Rows Removed by Filter: 1000
+                                            Buffers: shared hit=78
+Planning:
+  Buffers: shared hit=26
+Planning Time: 0.401 ms
+Execution Time: 1323.252 ms
