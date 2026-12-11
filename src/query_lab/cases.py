@@ -66,6 +66,33 @@ CASES: list[Case] = [
         expect_after=("Scan on mv_monthly_category_revenue",),
         forbid_after=("fact_order_items",),
     ),
+    Case(
+        id="02",
+        slug="02_customer_history_index",
+        title="Customer order history drill-down",
+        technique="Composite covering B-tree index (INCLUDE)",
+        problem=(
+            "Clicking a customer opens their newest 50 orders. With no index on `customer_key`, "
+            "PostgreSQL scans all ~600,000 orders and sorts the matches, so the drill-down gets "
+            "slower as the business grows, even for a customer with a handful of orders."
+        ),
+        fix=(
+            "A B-tree index on (customer_key, order_date DESC, order_id DESC) matches the "
+            "query's filter and sort order, so the rows come out of the index already sorted and "
+            "the scan stops after 50. `INCLUDE (status, total_amount)` stores the displayed "
+            "columns in the index, so the query never visits the table (an index-only scan)."
+        ),
+        tradeoff=(
+            "The index takes disk space, and every new order now updates it as well as the "
+            "table, so inserts get slower; the write test below measures by how much. A wide "
+            "covering index costs more here than a plain one would. Index-only scans "
+            "also rely on regular VACUUM to keep the visibility map current, which autovacuum "
+            "handles."
+        ),
+        write_table="fact_orders",
+        expect_after=("Index Only Scan using ix_fact_orders_customer_history",),
+        forbid_after=("Seq Scan",),
+    ),
 ]
 
 CASES_BY_ID = {case.id: case for case in CASES}

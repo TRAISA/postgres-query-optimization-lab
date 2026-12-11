@@ -1,0 +1,18 @@
+Limit  (cost=10291.42..10291.89 rows=4 width=27) (actual time=13.063..17.120 rows=44 loops=1)
+  Buffers: shared hit=6301
+  ->  Gather Merge  (cost=10291.42..10291.89 rows=4 width=27) (actual time=13.061..17.114 rows=44 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=6301
+        ->  Sort  (cost=9291.40..9291.40 rows=2 width=27) (actual time=10.241..10.243 rows=15 loops=3)
+              Sort Key: order_date DESC, order_id DESC
+              Sort Method: quicksort  Memory: 26kB
+              Buffers: shared hit=6301
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Parallel Seq Scan on fact_orders  (cost=0.00..9291.39 rows=2 width=27) (actual time=4.750..9.942 rows=15 loops=3)
+                    Filter: (customer_key = 1)
+                    Rows Removed by Filter: 199562
+                    Buffers: shared hit=6173
+Planning Time: 0.064 ms
+Execution Time: 17.175 ms
