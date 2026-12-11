@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PostgreSQL Query Optimization Lab | Raisa Tarik Tapti</title>
+<meta name="description" content="Portfolio case study: six slow client-facing dashboard queries made sub-second in PostgreSQL with indexes, a materialized view, query rewrites and partitioning, each measured before and after.">
+<style>
+  :root { --navy:#1B3A57; --teal:#2A9D8F; --gold:#E9C46A; --coral:#E76F51; --slate:#8D99AE;
+          --ink:#1f2933; --muted:#52606d; --line:#e3e8ee; --bg:#f6f8fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+         color:var(--ink); line-height:1.55; background:#fff; }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+  .hero { background:var(--navy); color:#fff; padding:56px 0 44px; }
+  .eyebrow { text-transform:uppercase; letter-spacing:.08em; font-size:13px; color:#9FD3CD; font-weight:600; }
+  h1 { font-size:40px; line-height:1.15; margin:10px 0 12px; }
+  .lede { font-size:19px; color:#dbe4ee; max-width:780px; margin:0 0 18px; }
+  .tags span { display:inline-block; border:1px solid rgba(255,255,255,.35); border-radius:999px;
+               padding:3px 12px; margin:0 6px 8px 0; font-size:13px; }
+  .buttons a { display:inline-block; margin:14px 10px 0 0; padding:10px 18px; border-radius:6px;
+               font-weight:600; text-decoration:none; }
+  .btn-primary { background:var(--teal); color:#fff; }
+  .btn-ghost { border:1px solid #fff; color:#fff; }
+  .notice { background:#fff8e6; border-left:4px solid var(--gold); padding:12px 16px; margin:28px 0 22px;
+            font-size:14px; color:#5c4a12; }
+  .kpis { display:grid; grid-template-columns:repeat(5, 1fr); gap:14px; }
+  .kpi { border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .kpi .label { font-size:13px; color:var(--muted); }
+  .kpi .value { font-size:26px; font-weight:700; color:var(--navy); white-space:nowrap; }
+  h2 { font-size:26px; color:var(--navy); margin:48px 0 10px; border-bottom:2px solid var(--line); padding-bottom:6px; }
+  h3 { font-size:19px; color:var(--navy); margin:30px 0 4px; }
+  p.sub { margin:4px 0 12px; color:var(--muted); max-width:860px; }
+  .chart { border:1px solid var(--line); border-radius:10px; padding:8px; margin:10px 0; background:#fff; }
+  ol.recs li { margin-bottom:10px; }
+  .glance { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:6px 22px 10px; margin-top:26px; }
+  .glance h2 { margin-top:16px; border:none; }
+  .glance li { margin-bottom:6px; }
+  .pipeline { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:14px 0 22px; }
+  .step { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px;
+          font-size:14px; text-align:center; min-width:118px; }
+  .step b { display:block; color:var(--navy); }
+  .arrow { color:var(--slate); font-size:20px; }
+  .cols3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; }
+  .cols3 h4 { margin:0 0 6px; color:var(--navy); font-size:16px; }
+  .cols3 ul { margin:0; padding-left:18px; font-size:15px; }
+  table.data { border-collapse:collapse; width:100%; font-size:14px; margin:10px 0 18px; }
+  table.data th, table.data td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  table.data th { color:var(--navy); background:var(--bg); }
+  table.data .num { text-align:right; white-space:nowrap; }
+  .table-scroll { overflow-x:auto; }
+  pre.plan { background:#0f2236; color:#e6edf3; border-radius:10px; padding:14px 16px; font-size:13px;
+             line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; margin:12px 0 18px; }
+  footer { margin-top:56px; padding:28px 0 40px; background:var(--bg); border-top:1px solid var(--line);
+           font-size:14px; color:var(--muted); }
+  a { color:var(--teal); }
+  code { background:var(--bg); padding:1px 4px; border-radius:4px; font-size:.92em; }
+  .print-only { display:none; }
+  @media (max-width: 820px) {
+    .kpis { grid-template-columns:repeat(2, 1fr); }
+    .cols3 { grid-template-columns:1fr; }
+    h1 { font-size:30px; }
+    .kpi .value { font-size:22px; }
+    body.web table.data thead { display:none; }
+    body.web table.data tr { display:block; border-bottom:1px solid var(--line); padding:8px 0; }
+    body.web table.data td { display:flex; justify-content:space-between; gap:14px; border:none;
+                             padding:2px 4px; text-align:right; white-space:normal; }
+    body.web table.data td::before { content:attr(data-label); color:var(--muted); font-weight:600;
+                                     text-align:left; flex:none; }
+  }
+  @page { size: Letter; margin: 12mm; }
+  body.print { font-size:13px; }
+  body.print .wrap { max-width:none; padding:0; }
+  body.print .hero { padding:22px 22px 14px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body.print .buttons { display:none; }
+  body.print .print-only { display:block; }
+  body.print h1 { font-size:26px; margin:6px 0 8px; }
+  body.print .lede { font-size:14px; margin-bottom:10px; }
+  body.print .tags span { font-size:11px; padding:2px 10px; margin-bottom:4px; }
+  body.print .notice { margin:16px 0 14px; padding:8px 12px; font-size:12px; }
+  body.print .glance { margin-top:16px; }
+  body.print .glance h2 { margin-top:10px; }
+  body.print .glance li { margin-bottom:4px; }
+  body.print .kpis { gap:8px; grid-template-columns:repeat(5, 1fr); }
+  body.print .kpi { padding:10px; }
+  body.print .kpi .value { font-size:19px; }
+  body.print h2 { font-size:21px; margin-top:26px; break-after:avoid; }
+  body.print h3 { font-size:16px; break-after:avoid; }
+  body.print .chart { break-inside:avoid; padding:4px; }
+  body.print .page-break { break-before:page; }
+  body.print .keep { break-inside:avoid; }
+  body.print .cols3 { grid-template-columns:repeat(3, 1fr); gap:14px; }
+  body.print .glance { break-inside:avoid; }
+  body.print .step { font-size:12px; min-width:0; padding:8px; }
+  body.print .pipeline { flex-wrap:nowrap; }
+  body.print .cols3 ul { font-size:13px; }
+  body.print table.data { font-size:12px; break-inside:avoid; }
+  body.print pre.plan { font-size:11px; break-inside:avoid; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body.print footer { padding:16px 22px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+</style>
+$plotly_js
+</head>
+<body class="$body_class">
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Portfolio project &middot; Business Intelligence</div>
+    <h1>PostgreSQL Query Optimization Lab</h1>
+    <p class="lede">Six client-facing dashboard queries had slowed to as much as $slowest_before per load. Each was made fast with indexes, a materialized view, query rewrites or partitioning, measured before and after, with the cost of every fix stated.</p>
+    <div class="tags"><span>PostgreSQL 16</span><span>EXPLAIN ANALYZE</span><span>Indexing</span><span>Materialized views</span><span>Window functions</span><span>Partitioning</span></div>
+    <div class="buttons">
+      <a class="btn-primary" href="$repo_url">View the code on GitHub</a>
+      <a class="btn-ghost" href="$pdf_name">Download the PDF</a>
+    </div>
+    <p class="print-only">Code: $repo_url</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="notice"><b>Data notice:</b> all data is synthetic, generated inside PostgreSQL by seeded SQL in the repository. It is modelled on the kind of work done at Kolom.AI but contains no real Kolom.AI customer, employee or financial data. MapleCart is a fictional company. Figures are illustrative only.</div>
+
+  <section class="kpis">
+    <div class="kpi"><div class="label">Slow queries fixed</div><div class="value">$n_cases</div></div>
+    <div class="kpi"><div class="label">All six, before</div><div class="value">$total_before</div></div>
+    <div class="kpi"><div class="label">All six, after</div><div class="value">$total_after</div></div>
+    <div class="kpi"><div class="label">Median speed-up</div><div class="value">$median_x</div></div>
+    <div class="kpi"><div class="label">Slowest query, after</div><div class="value">$max_after</div></div>
+  </section>
+
+  <h2>The business problem</h2>
+  <p>MapleCart, a fictional online home-goods store, is a client of Kolom.AI's BI team in this scenario, and its dashboards are client-facing reporting modules. As the data grew to about 600,000 orders, 1.6 million order lines and 4 million web events, pages slowed down: the cohort retention page took $slowest_before to load. The goal was sub-second load times without changing a single number on the dashboards, and with a clear account of what each fix costs in storage, write speed and upkeep.</p>
+
+  <div class="glance">
+    <h2>Key findings</h2>
+    <ul>
+      <li><b>Every dashboard query now answers in under $under.</b> Together the six took $total_before per round of page loads; now they take $total_after. Each fast query returns exactly the same rows as the slow one, and a test checks it.</li>
+      <li><b>The biggest wins skip work instead of doing it faster.</b> A materialized view makes the $best_title chart $best_x faster, and the right index lets the customer drill-down read $index_pages_after pages instead of $index_pages_before.</li>
+      <li><b>Query shape matters as much as indexes.</b> The cohort matrix ran $cohort_subqueries subqueries per load. Rewritten with CTEs and a window function, it is $cohort_x faster with no new database objects.</li>
+      <li><b>Every fix has a price.</b> Up to $biggest_storage of extra disk, inserts $write_min to $write_max slower, or a $refresh refresh. Partitioning gains least today ($worst_x) but stops the event funnel slowing down as history grows.</li>
+    </ul>
+  </div>
+
+  <h2 class="page-break">What the measurements show</h2>
+
+  <div class="keep">
+  <h3>1. Every dashboard query is now sub-second</h3>
+  <p class="sub">Median of up to 15 warm runs per query, timed from the client, as a dashboard would see it. The speed-ups range from $worst_x for the $worst_title to $best_x for the $best_title chart.</p>
+  $chart_latency
+  </div>
+  <div class="table-scroll">$results_table</div>
+
+  <div class="keep">
+  <h3>2. The fixes skip the work instead of doing it faster</h3>
+  <p class="sub">EXPLAIN (ANALYZE, BUFFERS) counts the 8 kB data pages each query touches, which does not depend on the hardware. The old cohort query touched $cohort_data_before of pages per load, mostly the same tables read again for each cell; the rewrite touches $cohort_data_after. The materialized view answers the revenue chart from $mv_rows stored rows.</p>
+  $chart_data_read
+  </div>
+  <div class="keep">
+  <p class="sub">The customer order history shows the pattern in the query plan. Before, PostgreSQL scanned the whole orders table to find one customer's 44 orders. After, a covering index answers from the index alone:</p>
+  $explain
+  </div>
+
+  <div class="keep">
+  <h3>3. Rewriting the query mattered as much as indexing</h3>
+  <p class="sub">The cohort matrix used two correlated subqueries per cell, so PostgreSQL ran $cohort_subqueries small queries for $cohort_cells cells. Reading the orders once with CTEs, and getting cohort sizes from <code>COUNT(*) OVER (PARTITION BY cohort_month)</code>, makes it $cohort_x faster. The top-products widget repeated its join once per category; one pass ranked with <code>ROW_NUMBER()</code>, plus a date index, makes it $topn_x faster.</p>
+  $chart_rewrites
+  </div>
+
+  <div class="keep">
+  <h3>4. Every fix has a price</h3>
+  <p class="sub">Indexes take disk space and slow every insert a little, a materialized view goes stale until it is refreshed, and partitioning needs a one-off migration. The Inserts column times a batch of 20,000 new orders (50,000 events for the funnel) with and without the fix. Partitioning gains least today ($funnel_x), because a 14-day window still reads about 80,000 events, but the old query slowed down every month as history grew and the new one does not; old months can also be dropped instantly instead of deleted row by row.</p>
+  <div class="table-scroll">$costs_table</div>
+  </div>
+
+  <h2 class="page-break">Recommendations</h2>
+  <ol class="recs">
+    <li><b>Measure before changing anything.</b> Find the slow queries with <code>pg_stat_statements</code>, then read <code>EXPLAIN (ANALYZE, BUFFERS)</code> to see where the time and the page reads go.</li>
+    <li><b>Pre-compute what changes only when data loads.</b> Serve heavy trend charts from a materialized view and refresh it <code>CONCURRENTLY</code> as the last step of each load.</li>
+    <li><b>Index for the exact question the dashboard asks.</b> Match the filter and sort order, add <code>INCLUDE</code> columns for index-only scans, and use partial indexes for small, busy subsets such as open orders.</li>
+    <li><b>Replace correlated subqueries with set-based SQL,</b> and keep a test that proves the rewrite returns the same rows.</li>
+    <li><b>Partition event tables by month before they grow,</b> and build production indexes with <code>CREATE INDEX CONCURRENTLY</code> so writes are not blocked.</li>
+  </ol>
+
+  <h2>How it's built</h2>
+  <div class="pipeline">
+    <div class="step"><b>Generate</b>600k orders, 4M events, in SQL</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Find</b>pg_stat_<wbr>statements</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Explain</b>EXPLAIN ANALYZE, BUFFERS</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Fix</b>index, view, rewrite, partitions</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Verify</b>same rows, tested in CI</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Measure</b>15 warm runs, p95, costs</div>
+  </div>
+  <p>Each case is a folder of SQL files: the slow query, the fast query, the fix and its undo. <code>make bench</code> applies one fix at a time on the same database, so every before/after pair is measured under the same conditions, and writes the results, the query plans and a write-up per case.</p>
+  <div class="cols3">
+    <div>
+      <h4>Method</h4>
+      <ul>
+        <li>One warm-up run dropped, then up to 15 timed runs; median and p95 reported</li>
+        <li>PostgreSQL settings fixed in Docker and published with the results</li>
+        <li>The relative speed-up is the headline, not the absolute time</li>
+      </ul>
+    </div>
+    <div>
+      <h4>Checks</h4>
+      <ul>
+        <li>Before and after must return identical rows, or the benchmark stops</li>
+        <li>CI re-checks every case on a small copy of the data</li>
+        <li>Tests confirm each saved plan uses the intended index or partition</li>
+      </ul>
+    </div>
+    <div>
+      <h4>Tools</h4>
+      <ul>
+        <li>PostgreSQL 16: B-tree, partial and BRIN indexes, materialized views, partitioning</li>
+        <li>SQL: CTEs, window functions</li>
+        <li>Python: psycopg, pandas, Plotly, pytest; Docker, GitHub Actions</li>
+      </ul>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <b>Raisa Tarik Tapti</b> &middot; Business Intelligence Developer &middot; Toronto, ON<br>
+    <a href="$linkedin_url">LinkedIn</a> &middot; <a href="$github_url">GitHub</a> &middot; <a href="$repo_url">Source code for this project</a><br>
+    Synthetic data for a portfolio project, modelled on client reporting work at Kolom.AI.
+  </div>
+</footer>
+$mobile_js
+</body>
+</html>

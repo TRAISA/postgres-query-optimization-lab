@@ -35,13 +35,24 @@ def fmt_ms(ms: float) -> str:
     return f"{ms:.2f} ms"
 
 
+def nice_ceiling(ms: float) -> float:
+    """The next round number above a time, for 'under 400 ms' style claims."""
+    scale = 10 ** (len(str(int(ms))) - 1)
+    for step in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
+        if step * scale > ms:
+            return step * scale
+    return 10 * scale
+
+
 def fmt_x(ratio: float) -> str:
     """29x, 5.7x."""
     return f"{ratio:,.0f}x" if ratio >= 10 else f"{ratio:.1f}x"
 
 
 def fmt_bytes(n: float) -> str:
-    """Signed sizes in kB/MB: 18.2 MB, 600 kB, -1.0 MB."""
+    """Signed sizes in kB/MB/GB: 77.5 GB, 18.2 MB, 600 kB, -1.0 MB."""
+    if abs(n) >= 1024**3:
+        return f"{n / 1024**3:,.1f} GB"
     if abs(n) >= 1024**2:
         return f"{n / 1024**2:,.1f} MB"
     if abs(n) >= 1024:

@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PostgreSQL Query Optimization Lab | Raisa Tarik Tapti</title>
+<meta name="description" content="Portfolio case study: six slow client-facing dashboard queries made sub-second in PostgreSQL with indexes, a materialized view, query rewrites and partitioning, each measured before and after.">
+<style>
+  :root { --navy:#1B3A57; --teal:#2A9D8F; --gold:#E9C46A; --coral:#E76F51; --slate:#8D99AE;
+          --ink:#1f2933; --muted:#52606d; --line:#e3e8ee; --bg:#f6f8fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+         color:var(--ink); line-height:1.55; background:#fff; }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+  .hero { background:var(--navy); color:#fff; padding:56px 0 44px; }
+  .eyebrow { text-transform:uppercase; letter-spacing:.08em; font-size:13px; color:#9FD3CD; font-weight:600; }
+  h1 { font-size:40px; line-height:1.15; margin:10px 0 12px; }
+  .lede { font-size:19px; color:#dbe4ee; max-width:780px; margin:0 0 18px; }
+  .tags span { display:inline-block; border:1px solid rgba(255,255,255,.35); border-radius:999px;
+               padding:3px 12px; margin:0 6px 8px 0; font-size:13px; }
+  .buttons a { display:inline-block; margin:14px 10px 0 0; padding:10px 18px; border-radius:6px;
+               font-weight:600; text-decoration:none; }
+  .btn-primary { background:var(--teal); color:#fff; }
+  .btn-ghost { border:1px solid #fff; color:#fff; }
+  .notice { background:#fff8e6; border-left:4px solid var(--gold); padding:12px 16px; margin:28px 0 22px;
+            font-size:14px; color:#5c4a12; }
+  .kpis { display:grid; grid-template-columns:repeat(5, 1fr); gap:14px; }
+  .kpi { border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .kpi .label { font-size:13px; color:var(--muted); }
+  .kpi .value { font-size:26px; font-weight:700; color:var(--navy); white-space:nowrap; }
+  h2 { font-size:26px; color:var(--navy); margin:48px 0 10px; border-bottom:2px solid var(--line); padding-bottom:6px; }
+  h3 { font-size:19px; color:var(--navy); margin:30px 0 4px; }
+  p.sub { margin:4px 0 12px; color:var(--muted); max-width:860px; }
+  .chart { border:1px solid var(--line); border-radius:10px; padding:8px; margin:10px 0; background:#fff; }
+  ol.recs li { margin-bottom:10px; }
+  .glance { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:6px 22px 10px; margin-top:26px; }
+  .glance h2 { margin-top:16px; border:none; }
+  .glance li { margin-bottom:6px; }
+  .pipeline { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:14px 0 22px; }
+  .step { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px;
+          font-size:14px; text-align:center; min-width:118px; }
+  .step b { display:block; color:var(--navy); }
+  .arrow { color:var(--slate); font-size:20px; }
+  .cols3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; }
+  .cols3 h4 { margin:0 0 6px; color:var(--navy); font-size:16px; }
+  .cols3 ul { margin:0; padding-left:18px; font-size:15px; }
+  table.data { border-collapse:collapse; width:100%; font-size:14px; margin:10px 0 18px; }
+  table.data th, table.data td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  table.data th { color:var(--navy); background:var(--bg); }
+  table.data .num { text-align:right; white-space:nowrap; }
+  .table-scroll { overflow-x:auto; }
+  pre.plan { background:#0f2236; color:#e6edf3; border-radius:10px; padding:14px 16px; font-size:13px;
+             line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; margin:12px 0 18px; }
+  footer { margin-top:56px; padding:28px 0 40px; background:var(--bg); border-top:1px solid var(--line);
+           font-size:14px; color:var(--muted); }
+  a { color:var(--teal); }
+  code { background:var(--bg); padding:1px 4px; border-radius:4px; font-size:.92em; }
+  .print-only { display:none; }
+  @media (max-width: 820px) {
+    .kpis { grid-template-columns:repeat(2, 1fr); }
+    .cols3 { grid-template-columns:1fr; }
+    h1 { font-size:30px; }
+    .kpi .value { font-size:22px; }
+    body.web table.data thead { display:none; }
+    body.web table.data tr { display:block; border-bottom:1px solid var(--line); padding:8px 0; }
+    body.web table.data td { display:flex; justify-content:space-between; gap:14px; border:none;
+                             padding:2px 4px; text-align:right; white-space:normal; }
+    body.web table.data td::before { content:attr(data-label); color:var(--muted); font-weight:600;
+                                     text-align:left; flex:none; }
+  }
+  @page { size: Letter; margin: 12mm; }
+  body.print { font-size:13px; }
+  body.print .wrap { max-width:none; padding:0; }
+  body.print .hero { padding:22px 22px 14px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body.print .buttons { display:none; }
+  body.print .print-only { display:block; }
+  body.print h1 { font-size:26px; margin:6px 0 8px; }
+  body.print .lede { font-size:14px; margin-bottom:10px; }
+  body.print .tags span { font-size:11px; padding:2px 10px; margin-bottom:4px; }
+  body.print .notice { margin:16px 0 14px; padding:8px 12px; font-size:12px; }
+  body.print .glance { margin-top:16px; }
+  body.print .glance h2 { margin-top:10px; }
+  body.print .glance li { margin-bottom:4px; }
+  body.print .kpis { gap:8px; grid-template-columns:repeat(5, 1fr); }
+  body.print .kpi { padding:10px; }
+  body.print .kpi .value { font-size:19px; }
+  body.print h2 { font-size:21px; margin-top:26px; break-after:avoid; }
+  body.print h3 { font-size:16px; break-after:avoid; }
+  body.print .chart { break-inside:avoid; padding:4px; }
+  body.print .page-break { break-before:page; }
+  body.print .keep { break-inside:avoid; }
+  body.print .cols3 { grid-template-columns:repeat(3, 1fr); gap:14px; }
+  body.print .glance { break-inside:avoid; }
+  body.print .step { font-size:12px; min-width:0; padding:8px; }
+  body.print .pipeline { flex-wrap:nowrap; }
+  body.print .cols3 ul { font-size:13px; }
+  body.print table.data { font-size:12px; break-inside:avoid; }
+  body.print pre.plan { font-size:11px; break-inside:avoid; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body.print footer { padding:16px 22px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+</style>
+<script src="https://cdn.plot.ly/plotly-4.1.1.min.js" charset="utf-8"></script>
+</head>
+<body class="web">
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Portfolio project &middot; Business Intelligence</div>
+    <h1>PostgreSQL Query Optimization Lab</h1>
+    <p class="lede">Six client-facing dashboard queries had slowed to as much as 7.45 s per load. Each was made fast with indexes, a materialized view, query rewrites or partitioning, measured before and after, with the cost of every fix stated.</p>
+    <div class="tags"><span>PostgreSQL 16</span><span>EXPLAIN ANALYZE</span><span>Indexing</span><span>Materialized views</span><span>Window functions</span><span>Partitioning</span></div>
+    <div class="buttons">
+      <a class="btn-primary" href="https://github.com/TRAISA/postgres-query-optimization-lab">View the code on GitHub</a>
+      <a class="btn-ghost" href="postgres-query-optimization-case-study.pdf">Download the PDF</a>
+    </div>
+    <p class="print-only">Code: https://github.com/TRAISA/postgres-query-optimization-lab</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="notice"><b>Data notice:</b> all data is synthetic, generated inside PostgreSQL by seeded SQL in the repository. It is modelled on the kind of work done at Kolom.AI but contains no real Kolom.AI customer, employee or financial data. MapleCart is a fictional company. Figures are illustrative only.</div>
+
+  <section class="kpis">
+    <div class="kpi"><div class="label">Slow queries fixed</div><div class="value">6</div></div>
+    <div class="kpi"><div class="label">All six, before</div><div class="value">8.68 s</div></div>
+    <div class="kpi"><div class="label">All six, after</div><div class="value">478 ms</div></div>
+    <div class="kpi"><div class="label">Median speed-up</div><div class="value">28x</div></div>
+    <div class="kpi"><div class="label">Slowest query, after</div><div class="value">376 ms</div></div>
+  </section>
+
+  <h2>The business problem</h2>
+  <p>MapleCart, a fictional online home-goods store, is a client of Kolom.AI's BI team in this scenario, and its dashboards are client-facing reporting modules. As the data grew to about 600,000 orders, 1.6 million order lines and 4 million web events, pages slowed down: the cohort retention page took 7.45 s to load. The goal was sub-second load times without changing a single number on the dashboards, and with a clear account of what each fix costs in storage, write speed and upkeep.</p>
+
+  <div class="glance">
+    <h2>Key findings</h2>
+    <ul>
+      <li><b>Every dashboard query now answers in under 400 ms.</b> Together the six took 8.68 s per round of page loads; now they take 478 ms. Each fast query returns exactly the same rows as the slow one, and a test checks it.</li>
+      <li><b>The biggest wins skip work instead of doing it faster.</b> A materialized view makes the monthly revenue by category chart 660x faster, and the right index lets the customer drill-down read 4 pages instead of 6,301.</li>
+      <li><b>Query shape matters as much as indexes.</b> The cohort matrix ran 126 subqueries per load. Rewritten with CTEs and a window function, it is 20x faster with no new database objects.</li>
+      <li><b>Every fix has a price.</b> Up to 33.4 MB of extra disk, inserts 11% to 85% slower, or a 380 ms refresh. Partitioning gains least today (2.9x) but stops the event funnel slowing down as history grows.</li>
+    </ul>
+  </div>
+
+  <h2 class="page-break">What the measurements show</h2>
+
+  <div class="keep">
+  <h3>1. Every dashboard query is now sub-second</h3>
+  <p class="sub">Median of up to 15 warm runs per query, timed from the client, as a dashboard would see it. The speed-ups range from 2.9x for the daily storefront funnel to 660x for the monthly revenue by category chart.</p>
+  <div class="chart"><div style="height:380px; width:100%;">                            <div id="chart-latency" class="plotly-graph-div" style="height:100%; width:100%;"></div>            <script>                window.PLOTLYENV=window.PLOTLYENV || {};                                if (document.getElementById("chart-latency")) {                    Plotly.newPlot(                        "chart-latency",                        [{"cliponaxis":false,"hovertemplate":"%{y}\u003cbr\u003eBefore: %{text}\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#8D99AE"},"name":"Before","orientation":"h","text":["383 ms","16.3 ms","7.45 s","719 ms","21.9 ms","91.7 ms"],"textposition":"outside","x":{"dtype":"f8","bdata":"16NwPQrxd0CcxCCwckgwQGq8dJOYGL1AmG4Sg8B5hkCPwvUoXO81QEjhehSu71ZA"},"y":["01 Monthly revenue by category","02 Customer order history drill-down","03 Cohort retention matrix","04 Top 5 products per category","05 Late open orders list","06 Daily storefront funnel"],"type":"bar"},{"cliponaxis":false,"hovertemplate":"%{y}\u003cbr\u003eAfter: %{text}\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#2A9D8F"},"name":"After","orientation":"h","text":["0.58 ms","0.44 ms","376 ms","68.7 ms","0.58 ms","31.8 ms"],"textposition":"outside","x":{"dtype":"f8","bdata":"j8L1KFyP4j\u002fVeOkmMQjcPz0K16Nwg3dA16NwPQovUUDl0CLb+X7iP0SLbOf7yT9A"},"y":["01 Monthly revenue by category","02 Customer order history drill-down","03 Cohort retention matrix","04 Top 5 products per category","05 Late open orders list","06 Daily storefront funnel"],"type":"bar"}],                        {"template":{"data":{"histogram2dcontour":[{"type":"histogram2dcontour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"choropleth":[{"type":"choropleth","colorbar":{"outlinewidth":0,"ticks":""}}],"histogram2d":[{"type":"histogram2d","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmap":[{"type":"heatmap","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"contourcarpet":[{"type":"contourcarpet","colorbar":{"outlinewidth":0,"ticks":""}}],"contour":[{"type":"contour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"surface":[{"type":"surface","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"mesh3d":[{"type":"mesh3d","colorbar":{"outlinewidth":0,"ticks":""}}],"scatter":[{"fillpattern":{"fillmode":"overlay","size":10,"solidity":0.2},"type":"scatter"}],"parcoords":[{"type":"parcoords","line":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolargl":[{"type":"scatterpolargl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"bar":[{"error_x":{"color":"#2a3f5f"},"error_y":{"color":"#2a3f5f"},"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"bar"}],"scattergeo":[{"type":"scattergeo","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolar":[{"type":"scatterpolar","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"histogram":[{"marker":{"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"histogram"}],"scattergl":[{"type":"scattergl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatter3d":[{"type":"scatter3d","line":{"colorbar":{"outlinewidth":0,"ticks":""}},"marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattermap":[{"type":"scattermap","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterternary":[{"type":"scatterternary","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattercarpet":[{"type":"scattercarpet","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"carpet":[{"aaxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"baxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"type":"carpet"}],"table":[{"cells":{"fill":{"color":"#EBF0F8"},"line":{"color":"white"}},"header":{"fill":{"color":"#C8D4E3"},"line":{"color":"white"}},"type":"table"}],"barpolar":[{"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"barpolar"}],"pie":[{"automargin":true,"type":"pie"}]},"layout":{"autotypenumbers":"strict","colorway":["#636efa","#EF553B","#00cc96","#ab63fa","#FFA15A","#19d3f3","#FF6692","#B6E880","#FF97FF","#FECB52"],"font":{"color":"#2a3f5f"},"hovermode":"closest","hoverlabel":{"align":"left"},"paper_bgcolor":"white","plot_bgcolor":"#E5ECF6","polar":{"bgcolor":"#E5ECF6","angularaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"radialaxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"ternary":{"bgcolor":"#E5ECF6","aaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"baxis":{"gridcolor":"white","linecolor":"white","ticks":""},"caxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"coloraxis":{"colorbar":{"outlinewidth":0,"ticks":""}},"colorscale":{"sequential":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"sequentialminus":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"diverging":[[0,"#8e0152"],[0.1,"#c51b7d"],[0.2,"#de77ae"],[0.3,"#f1b6da"],[0.4,"#fde0ef"],[0.5,"#f7f7f7"],[0.6,"#e6f5d0"],[0.7,"#b8e186"],[0.8,"#7fbc41"],[0.9,"#4d9221"],[1,"#276419"]]},"xaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"yaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"scene":{"xaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"yaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"zaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2}},"shapedefaults":{"line":{"color":"#2a3f5f"}},"annotationdefaults":{"arrowcolor":"#2a3f5f","arrowhead":0,"arrowwidth":1},"geo":{"bgcolor":"white","landcolor":"#E5ECF6","subunitcolor":"white","showland":true,"showlakes":true,"lakecolor":"white"},"title":{"x":0.05}}},"barmode":"group","xaxis":{"type":"log","tickvals":[0.1,1,10,100,1000,10000],"ticktext":["0.1 ms","1 ms","10 ms","100 ms","1 s","10 s"],"title":{"text":"Median time per page load, warm (log scale)"},"gridcolor":"#e3e8ee","zeroline":false},"title":{"font":{"size":16,"color":"#1B3A57"},"text":"Every dashboard query now answers in under 400 ms","x":0.01,"xanchor":"left"},"font":{"family":"Segoe UI, system-ui, -apple-system, Roboto, Helvetica, Arial","size":13},"margin":{"l":10,"r":80,"t":60,"b":40},"legend":{"orientation":"h","yanchor":"bottom","y":1.0,"x":1,"xanchor":"right"},"height":380,"plot_bgcolor":"white","paper_bgcolor":"white","bargap":0.25,"yaxis":{"autorange":"reversed","ticksuffix":"  "}},                        {"displayModeBar": false, "responsive": true}                    )                };            </script>        </div></div>
+  </div>
+  <div class="table-scroll"><table class="data"><thead><tr><th>#</th><th>Dashboard query</th><th>Fix</th><th class="num">Before</th><th class="num">After</th><th class="num">Speed-up</th></tr></thead><tbody><tr><td data-label="#">01</td><td data-label="Dashboard query">Monthly revenue by category</td><td data-label="Fix">Materialized view, refreshed concurrently</td><td class="num" data-label="Before">383 ms</td><td class="num" data-label="After">0.58 ms</td><td class="num" data-label="Speed-up"><b>660x</b></td></tr><tr><td data-label="#">02</td><td data-label="Dashboard query">Customer order history drill-down</td><td data-label="Fix">Composite covering B-tree index (INCLUDE)</td><td class="num" data-label="Before">16.3 ms</td><td class="num" data-label="After">0.44 ms</td><td class="num" data-label="Speed-up"><b>37x</b></td></tr><tr><td data-label="#">03</td><td data-label="Dashboard query">Cohort retention matrix</td><td data-label="Fix">Rewrite: CTEs and a window function instead of correlated subqueries</td><td class="num" data-label="Before">7.45 s</td><td class="num" data-label="After">376 ms</td><td class="num" data-label="Speed-up"><b>20x</b></td></tr><tr><td data-label="#">04</td><td data-label="Dashboard query">Top 5 products per category</td><td data-label="Fix">ROW_NUMBER() window plus a supporting index</td><td class="num" data-label="Before">719 ms</td><td class="num" data-label="After">68.7 ms</td><td class="num" data-label="Speed-up"><b>10x</b></td></tr><tr><td data-label="#">05</td><td data-label="Dashboard query">Late open orders list</td><td data-label="Fix">Partial index on in-transit orders</td><td class="num" data-label="Before">21.9 ms</td><td class="num" data-label="After">0.58 ms</td><td class="num" data-label="Speed-up"><b>38x</b></td></tr><tr><td data-label="#">06</td><td data-label="Dashboard query">Daily storefront funnel</td><td data-label="Fix">Monthly range partitioning plus a BRIN index</td><td class="num" data-label="Before">91.7 ms</td><td class="num" data-label="After">31.8 ms</td><td class="num" data-label="Speed-up"><b>2.9x</b></td></tr></tbody></table></div>
+
+  <div class="keep">
+  <h3>2. The fixes skip the work instead of doing it faster</h3>
+  <p class="sub">EXPLAIN (ANALYZE, BUFFERS) counts the 8 kB data pages each query touches, which does not depend on the hardware. The old cohort query touched 77.5 GB of pages per load, mostly the same tables read again for each cell; the rewrite touches 54.6 MB. The materialized view answers the revenue chart from 138 stored rows.</p>
+  <div class="chart"><div style="height:380px; width:100%;">                            <div id="chart-data_read" class="plotly-graph-div" style="height:100%; width:100%;"></div>            <script>                window.PLOTLYENV=window.PLOTLYENV || {};                                if (document.getElementById("chart-data_read")) {                    Plotly.newPlot(                        "chart-data_read",                        [{"cliponaxis":false,"hovertemplate":"%{y}\u003cbr\u003eBefore: %{text}\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#8D99AE"},"name":"Before","orientation":"h","text":["151.5 MB","49.2 MB","77.5 GB","661.4 MB","49.2 MB","273.7 MB"],"textposition":"outside","x":{"dtype":"f8","bdata":"AAAAAEDwYkAAAAAAAJ1IQAAAAOBtYfNAAAAAAOCqhEAAAAAAAJ9IQAAAAACAG3FA"},"y":["01 Monthly revenue by category","02 Customer order history drill-down","03 Cohort retention matrix","04 Top 5 products per category","05 Late open orders list","06 Daily storefront funnel"],"type":"bar"},{"cliponaxis":false,"hovertemplate":"%{y}\u003cbr\u003eAfter: %{text}\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#2A9D8F"},"name":"After","orientation":"h","text":["24 kB","32 kB","54.6 MB","109.2 MB","48 kB","5.7 MB"],"textposition":"outside","x":{"dtype":"f8","bdata":"AAAAAAAAmD8AAAAAAACgPwAAAAAASEtAAAAAAABNW0AAAAAAAACoPwAAAAAA6BZA"},"y":["01 Monthly revenue by category","02 Customer order history drill-down","03 Cohort retention matrix","04 Top 5 products per category","05 Late open orders list","06 Daily storefront funnel"],"type":"bar"}],                        {"template":{"data":{"histogram2dcontour":[{"type":"histogram2dcontour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"choropleth":[{"type":"choropleth","colorbar":{"outlinewidth":0,"ticks":""}}],"histogram2d":[{"type":"histogram2d","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmap":[{"type":"heatmap","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"contourcarpet":[{"type":"contourcarpet","colorbar":{"outlinewidth":0,"ticks":""}}],"contour":[{"type":"contour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"surface":[{"type":"surface","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"mesh3d":[{"type":"mesh3d","colorbar":{"outlinewidth":0,"ticks":""}}],"scatter":[{"fillpattern":{"fillmode":"overlay","size":10,"solidity":0.2},"type":"scatter"}],"parcoords":[{"type":"parcoords","line":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolargl":[{"type":"scatterpolargl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"bar":[{"error_x":{"color":"#2a3f5f"},"error_y":{"color":"#2a3f5f"},"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"bar"}],"scattergeo":[{"type":"scattergeo","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolar":[{"type":"scatterpolar","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"histogram":[{"marker":{"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"histogram"}],"scattergl":[{"type":"scattergl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatter3d":[{"type":"scatter3d","line":{"colorbar":{"outlinewidth":0,"ticks":""}},"marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattermap":[{"type":"scattermap","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterternary":[{"type":"scatterternary","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattercarpet":[{"type":"scattercarpet","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"carpet":[{"aaxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"baxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"type":"carpet"}],"table":[{"cells":{"fill":{"color":"#EBF0F8"},"line":{"color":"white"}},"header":{"fill":{"color":"#C8D4E3"},"line":{"color":"white"}},"type":"table"}],"barpolar":[{"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"barpolar"}],"pie":[{"automargin":true,"type":"pie"}]},"layout":{"autotypenumbers":"strict","colorway":["#636efa","#EF553B","#00cc96","#ab63fa","#FFA15A","#19d3f3","#FF6692","#B6E880","#FF97FF","#FECB52"],"font":{"color":"#2a3f5f"},"hovermode":"closest","hoverlabel":{"align":"left"},"paper_bgcolor":"white","plot_bgcolor":"#E5ECF6","polar":{"bgcolor":"#E5ECF6","angularaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"radialaxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"ternary":{"bgcolor":"#E5ECF6","aaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"baxis":{"gridcolor":"white","linecolor":"white","ticks":""},"caxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"coloraxis":{"colorbar":{"outlinewidth":0,"ticks":""}},"colorscale":{"sequential":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"sequentialminus":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"diverging":[[0,"#8e0152"],[0.1,"#c51b7d"],[0.2,"#de77ae"],[0.3,"#f1b6da"],[0.4,"#fde0ef"],[0.5,"#f7f7f7"],[0.6,"#e6f5d0"],[0.7,"#b8e186"],[0.8,"#7fbc41"],[0.9,"#4d9221"],[1,"#276419"]]},"xaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"yaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"scene":{"xaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"yaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"zaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2}},"shapedefaults":{"line":{"color":"#2a3f5f"}},"annotationdefaults":{"arrowcolor":"#2a3f5f","arrowhead":0,"arrowwidth":1},"geo":{"bgcolor":"white","landcolor":"#E5ECF6","subunitcolor":"white","showland":true,"showlakes":true,"lakecolor":"white"},"title":{"x":0.05}}},"barmode":"group","xaxis":{"type":"log","tickvals":[0.01,0.1,1,10,100,1000,10000,100000],"ticktext":["10 kB","100 kB","1 MB","10 MB","100 MB","1 GB","10 GB","100 GB"],"title":{"text":"Data read per page load, from memory or disk (log scale)"},"gridcolor":"#e3e8ee","zeroline":false},"title":{"font":{"size":16,"color":"#1B3A57"},"text":"The fixes skip the work instead of doing it faster","x":0.01,"xanchor":"left"},"font":{"family":"Segoe UI, system-ui, -apple-system, Roboto, Helvetica, Arial","size":13},"margin":{"l":10,"r":80,"t":60,"b":40},"legend":{"orientation":"h","yanchor":"bottom","y":1.0,"x":1,"xanchor":"right"},"height":380,"plot_bgcolor":"white","paper_bgcolor":"white","bargap":0.25,"yaxis":{"autorange":"reversed","ticksuffix":"  "}},                        {"displayModeBar": false, "responsive": true}                    )                };            </script>        </div></div>
+  </div>
+  <div class="keep">
+  <p class="sub">The customer order history shows the pattern in the query plan. Before, PostgreSQL scanned the whole orders table to find one customer's 44 orders. After, a covering index answers from the index alone:</p>
+  <pre class="plan">-- Before: three processes read every order and throw almost all of them away
+Parallel Seq Scan on fact_orders (time 9.942 ms rows=15 loops=3)
+  Rows Removed by Filter: 199562
+  Pages read: 6,301
+
+-- After: the index holds this customer&#x27;s rows, already sorted and with every column
+Index Only Scan using ix_fact_orders_customer_history on fact_orders (time 0.027 ms rows=44 loops=1)
+  Heap Fetches: 0
+  Pages read: 4</pre>
+  </div>
+
+  <div class="keep">
+  <h3>3. Rewriting the query mattered as much as indexing</h3>
+  <p class="sub">The cohort matrix used two correlated subqueries per cell, so PostgreSQL ran 126 small queries for 63 cells. Reading the orders once with CTEs, and getting cohort sizes from <code>COUNT(*) OVER (PARTITION BY cohort_month)</code>, makes it 20x faster. The top-products widget repeated its join once per category; one pass ranked with <code>ROW_NUMBER()</code>, plus a date index, makes it 10x faster.</p>
+  <div class="chart"><div style="height:250px; width:100%;">                            <div id="chart-rewrites" class="plotly-graph-div" style="height:100%; width:100%;"></div>            <script>                window.PLOTLYENV=window.PLOTLYENV || {};                                if (document.getElementById("chart-rewrites")) {                    Plotly.newPlot(                        "chart-rewrites",                        [{"cliponaxis":false,"hovertemplate":"%{y}\u003cbr\u003eBefore: %{text}\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#8D99AE"},"name":"Before","orientation":"h","text":["7.45 s","719 ms"],"textposition":"outside","x":{"dtype":"f8","bdata":"NXf0v1zLHUCqLXWQ1wPnPw=="},"y":["03 Cohort retention matrix","04 Top 5 products per category"],"type":"bar"},{"cliponaxis":false,"hovertemplate":"%{y}\u003cbr\u003eAfter: %{text}\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#2A9D8F"},"name":"After","orientation":"h","text":["376 ms","68.7 ms"],"textposition":"outside","x":{"dtype":"f8","bdata":"3O9QFOgT2D\u002fxLhfxnZixPw=="},"y":["03 Cohort retention matrix","04 Top 5 products per category"],"type":"bar"}],                        {"template":{"data":{"histogram2dcontour":[{"type":"histogram2dcontour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"choropleth":[{"type":"choropleth","colorbar":{"outlinewidth":0,"ticks":""}}],"histogram2d":[{"type":"histogram2d","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmap":[{"type":"heatmap","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"contourcarpet":[{"type":"contourcarpet","colorbar":{"outlinewidth":0,"ticks":""}}],"contour":[{"type":"contour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"surface":[{"type":"surface","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"mesh3d":[{"type":"mesh3d","colorbar":{"outlinewidth":0,"ticks":""}}],"scatter":[{"fillpattern":{"fillmode":"overlay","size":10,"solidity":0.2},"type":"scatter"}],"parcoords":[{"type":"parcoords","line":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolargl":[{"type":"scatterpolargl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"bar":[{"error_x":{"color":"#2a3f5f"},"error_y":{"color":"#2a3f5f"},"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"bar"}],"scattergeo":[{"type":"scattergeo","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolar":[{"type":"scatterpolar","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"histogram":[{"marker":{"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"histogram"}],"scattergl":[{"type":"scattergl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatter3d":[{"type":"scatter3d","line":{"colorbar":{"outlinewidth":0,"ticks":""}},"marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattermap":[{"type":"scattermap","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterternary":[{"type":"scatterternary","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattercarpet":[{"type":"scattercarpet","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"carpet":[{"aaxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"baxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"type":"carpet"}],"table":[{"cells":{"fill":{"color":"#EBF0F8"},"line":{"color":"white"}},"header":{"fill":{"color":"#C8D4E3"},"line":{"color":"white"}},"type":"table"}],"barpolar":[{"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"barpolar"}],"pie":[{"automargin":true,"type":"pie"}]},"layout":{"autotypenumbers":"strict","colorway":["#636efa","#EF553B","#00cc96","#ab63fa","#FFA15A","#19d3f3","#FF6692","#B6E880","#FF97FF","#FECB52"],"font":{"color":"#2a3f5f"},"hovermode":"closest","hoverlabel":{"align":"left"},"paper_bgcolor":"white","plot_bgcolor":"#E5ECF6","polar":{"bgcolor":"#E5ECF6","angularaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"radialaxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"ternary":{"bgcolor":"#E5ECF6","aaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"baxis":{"gridcolor":"white","linecolor":"white","ticks":""},"caxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"coloraxis":{"colorbar":{"outlinewidth":0,"ticks":""}},"colorscale":{"sequential":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"sequentialminus":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"diverging":[[0,"#8e0152"],[0.1,"#c51b7d"],[0.2,"#de77ae"],[0.3,"#f1b6da"],[0.4,"#fde0ef"],[0.5,"#f7f7f7"],[0.6,"#e6f5d0"],[0.7,"#b8e186"],[0.8,"#7fbc41"],[0.9,"#4d9221"],[1,"#276419"]]},"xaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"yaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"scene":{"xaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"yaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"zaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2}},"shapedefaults":{"line":{"color":"#2a3f5f"}},"annotationdefaults":{"arrowcolor":"#2a3f5f","arrowhead":0,"arrowwidth":1},"geo":{"bgcolor":"white","landcolor":"#E5ECF6","subunitcolor":"white","showland":true,"showlakes":true,"lakecolor":"white"},"title":{"x":0.05}}},"barmode":"group","xaxis":{"title":{"text":"Median time per page load (seconds)"},"gridcolor":"#e3e8ee","zeroline":false},"title":{"font":{"size":16,"color":"#1B3A57"},"text":"Reading the data once: 20x and 10x faster","x":0.01,"xanchor":"left"},"font":{"family":"Segoe UI, system-ui, -apple-system, Roboto, Helvetica, Arial","size":13},"margin":{"l":10,"r":80,"t":60,"b":40},"legend":{"orientation":"h","yanchor":"bottom","y":1.0,"x":1,"xanchor":"right"},"height":250,"plot_bgcolor":"white","paper_bgcolor":"white","bargap":0.25,"yaxis":{"autorange":"reversed","ticksuffix":"  "}},                        {"displayModeBar": false, "responsive": true}                    )                };            </script>        </div></div>
+  </div>
+
+  <div class="keep">
+  <h3>4. Every fix has a price</h3>
+  <p class="sub">Indexes take disk space and slow every insert a little, a materialized view goes stale until it is refreshed, and partitioning needs a one-off migration. The Inserts column times a batch of 20,000 new orders (50,000 events for the funnel) with and without the fix. Partitioning gains least today (2.9x), because a 14-day window still reads about 80,000 events, but the old query slowed down every month as history grew and the new one does not; old months can also be dropped instantly instead of deleted row by row.</p>
+  <div class="table-scroll"><table class="data"><thead><tr><th>#</th><th>Fix</th><th class="num">Extra storage</th><th class="num">Build time</th><th class="num">Inserts</th><th>Upkeep</th></tr></thead><tbody><tr><td data-label="#">01</td><td data-label="Fix">Materialized view</td><td class="num" data-label="Extra storage">32 kB</td><td class="num" data-label="Build time">371 ms</td><td class="num" data-label="Inserts">no change</td><td data-label="Upkeep">Refresh after each load (380 ms each)</td></tr><tr><td data-label="#">02</td><td data-label="Fix">Covering index</td><td class="num" data-label="Extra storage">33.1 MB</td><td class="num" data-label="Build time">259 ms</td><td class="num" data-label="Inserts">+85%</td><td data-label="Upkeep">None; autovacuum keeps index-only scans working</td></tr><tr><td data-label="#">03</td><td data-label="Fix">Query rewrite</td><td class="num" data-label="Extra storage">none</td><td class="num" data-label="Build time">none</td><td class="num" data-label="Inserts">no change</td><td data-label="Upkeep">Keep the test that proves the results match</td></tr><tr><td data-label="#">04</td><td data-label="Fix">Rewrite and date index</td><td class="num" data-label="Extra storage">4.1 MB</td><td class="num" data-label="Build time">110 ms</td><td class="num" data-label="Inserts">+38%</td><td data-label="Upkeep">None</td></tr><tr><td data-label="#">05</td><td data-label="Fix">Partial index</td><td class="num" data-label="Extra storage">976 kB</td><td class="num" data-label="Build time">70.5 ms</td><td class="num" data-label="Inserts">+46%</td><td data-label="Upkeep">None; delivered orders leave the index</td></tr><tr><td data-label="#">06</td><td data-label="Fix">Partitions and BRIN</td><td class="num" data-label="Extra storage">33.4 MB</td><td class="num" data-label="Build time">5.76 s</td><td class="num" data-label="Inserts">+11%</td><td data-label="Upkeep">Create each month's partition in advance</td></tr></tbody></table></div>
+  </div>
+
+  <h2 class="page-break">Recommendations</h2>
+  <ol class="recs">
+    <li><b>Measure before changing anything.</b> Find the slow queries with <code>pg_stat_statements</code>, then read <code>EXPLAIN (ANALYZE, BUFFERS)</code> to see where the time and the page reads go.</li>
+    <li><b>Pre-compute what changes only when data loads.</b> Serve heavy trend charts from a materialized view and refresh it <code>CONCURRENTLY</code> as the last step of each load.</li>
+    <li><b>Index for the exact question the dashboard asks.</b> Match the filter and sort order, add <code>INCLUDE</code> columns for index-only scans, and use partial indexes for small, busy subsets such as open orders.</li>
+    <li><b>Replace correlated subqueries with set-based SQL,</b> and keep a test that proves the rewrite returns the same rows.</li>
+    <li><b>Partition event tables by month before they grow,</b> and build production indexes with <code>CREATE INDEX CONCURRENTLY</code> so writes are not blocked.</li>
+  </ol>
+
+  <h2>How it's built</h2>
+  <div class="pipeline">
+    <div class="step"><b>Generate</b>600k orders, 4M events, in SQL</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Find</b>pg_stat_<wbr>statements</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Explain</b>EXPLAIN ANALYZE, BUFFERS</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Fix</b>index, view, rewrite, partitions</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Verify</b>same rows, tested in CI</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Measure</b>15 warm runs, p95, costs</div>
+  </div>
+  <p>Each case is a folder of SQL files: the slow query, the fast query, the fix and its undo. <code>make bench</code> applies one fix at a time on the same database, so every before/after pair is measured under the same conditions, and writes the results, the query plans and a write-up per case.</p>
+  <div class="cols3">
+    <div>
+      <h4>Method</h4>
+      <ul>
+        <li>One warm-up run dropped, then up to 15 timed runs; median and p95 reported</li>
+        <li>PostgreSQL settings fixed in Docker and published with the results</li>
+        <li>The relative speed-up is the headline, not the absolute time</li>
+      </ul>
+    </div>
+    <div>
+      <h4>Checks</h4>
+      <ul>
+        <li>Before and after must return identical rows, or the benchmark stops</li>
+        <li>CI re-checks every case on a small copy of the data</li>
+        <li>Tests confirm each saved plan uses the intended index or partition</li>
+      </ul>
+    </div>
+    <div>
+      <h4>Tools</h4>
+      <ul>
+        <li>PostgreSQL 16: B-tree, partial and BRIN indexes, materialized views, partitioning</li>
+        <li>SQL: CTEs, window functions</li>
+        <li>Python: psycopg, pandas, Plotly, pytest; Docker, GitHub Actions</li>
+      </ul>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <b>Raisa Tarik Tapti</b> &middot; Business Intelligence Developer &middot; Toronto, ON<br>
+    <a href="https://www.linkedin.com/in/raisatariktapti/">LinkedIn</a> &middot; <a href="https://github.com/TRAISA">GitHub</a> &middot; <a href="https://github.com/TRAISA/postgres-query-optimization-lab">Source code for this project</a><br>
+    Synthetic data for a portfolio project, modelled on client reporting work at Kolom.AI.
+  </div>
+</footer>
+<script>
+window.addEventListener("load", function () {
+  if (window.innerWidth >= 760) return;
+  var maxChars = Math.max(24, Math.floor(window.innerWidth / 12));
+  var SHORT = {"01 Monthly revenue by category": "01 Revenue trend", "02 Customer order history drill-down": "02 Order history", "03 Cohort retention matrix": "03 Cohort matrix", "04 Top 5 products per category": "04 Top products", "05 Late open orders list": "05 Late orders", "06 Daily storefront funnel": "06 Event funnel"};
+  document.querySelectorAll(".js-plotly-plot").forEach(function (div) {
+    var title = (div.layout && div.layout.title && div.layout.title.text) || "";
+    var words = title.replace(/<br>/g, " ").split(" "), lines = [], line = "";
+    words.forEach(function (w) {
+      if ((line + " " + w).trim().length > maxChars) { lines.push(line.trim()); line = w; }
+      else { line += " " + w; }
+    });
+    lines.push(line.trim());
+    var update = {"title.text": lines.join("<br>"), "title.font.size": 14,
+                  "margin.t": 44 + 20 * lines.length, "margin.r": 64, "font.size": 11,
+                  "legend.x": 0, "legend.xanchor": "left", "legend.y": 1.0,
+                  "legend.yanchor": "bottom", "xaxis.title.text": ""};
+    var ticks = div.layout.xaxis.tickvals;
+    if (ticks) {
+      var step = Math.ceil(ticks.length / 3);  // about three upright labels fit a phone
+      var keep = function (v, i) { return i % step === 0; };
+      update["xaxis.tickangle"] = 0;
+      update["xaxis.tickvals"] = ticks.filter(keep);
+      update["xaxis.ticktext"] = div.layout.xaxis.ticktext.filter(keep);
+    }
+    Plotly.relayout(div, update);
+    Plotly.restyle(div, {y: div.data.map(function (t) {
+      return t.y.map(function (label) { return SHORT[label] || label; });
+    })});
+  });
+});
+</script>
+</body>
+</html>
