@@ -7,7 +7,8 @@ Six slow client-facing dashboard queries made sub-second in PostgreSQL, each mea
 
 > **Data notice:** All data in this repository is synthetic, generated inside PostgreSQL by the seeded SQL in `sql/generate/`. It is modelled on the kind of work done at Kolom.AI but contains no real Kolom.AI customer, employee or financial data. MapleCart is a fictional company. Figures are illustrative only.
 
-**Case study:** [read the 5-page PDF](site/postgres-query-optimization-case-study.pdf), with the findings, charts, trade-offs and recommendations. The same content is a static web page in [`site/`](site), built by `make report`.
+**Live case study:** [postgres-query-optimization-lab.vercel.app](https://postgres-query-optimization-lab.vercel.app) · **PDF:** [5-page case study](https://postgres-query-optimization-lab.vercel.app/postgres-query-optimization-case-study.pdf)
+Findings, interactive charts, trade-offs and recommendations. Both are built from the committed results by `make report` (see [`site/`](site)) and redeploy on every push.
 
 ![Before and after, all six queries](docs/images/before_after.png)
 

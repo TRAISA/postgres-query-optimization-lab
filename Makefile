@@ -7,7 +7,7 @@ PY = uv run python -m query_lab
 
 help:
 	@echo setup    - install Python dependencies and start the tuned PostgreSQL in Docker
-	@echo data     - build the MapleCart warehouse inside PostgreSQL (about 2M order lines, 4M events)
+	@echo data     - build the MapleCart warehouse inside PostgreSQL (about 1.6M order lines, 4M events)
 	@echo bench    - benchmark every case before and after its fix; writes results/ and docs/cases/
 	@echo run      - data, bench, then report: the whole study from scratch (about 3 minutes)
 	@echo top      - list the slowest queries from pg_stat_statements
