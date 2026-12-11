@@ -169,6 +169,35 @@ CASES: list[Case] = [
         expect_after=("ix_fact_orders_in_transit_eta",),
         forbid_after=("Seq Scan",),
     ),
+    Case(
+        id="06",
+        slug="06_event_funnel_partitioning",
+        title="Daily storefront funnel",
+        technique="Monthly range partitioning plus a BRIN index",
+        problem=(
+            "The marketing page shows the daily funnel (page views to purchases) for the last "
+            "14 days. `web_events` is one 4-million-row table, so every load scans 23 months of "
+            "events to use two weeks. The query gets slower every month as history piles up."
+        ),
+        fix=(
+            "Store events in one partition per month. The query does not change: PostgreSQL "
+            "skips every partition outside the date range (partition pruning) and reads only "
+            "November. Events arrive in time order, so a BRIN index on `event_time`, which keeps "
+            "one tiny summary per block range, then skips the first half of November too."
+        ),
+        tradeoff=(
+            "A one-off migration that copies the table. The primary key must include the "
+            "partition key, so it becomes (event_id, event_time), a wider index that accounts for "
+            "most of the extra storage below. Each month needs its partition "
+            "created in advance (a default partition catches anything unexpected). In return, "
+            "deleting old history becomes `DROP TABLE` on a partition instead of a slow DELETE, "
+            "and the BRIN index is a tiny fraction of the size a B-tree on event_time would be."
+        ),
+        write_table="web_events",
+        retired=("shop.web_events_unpartitioned",),
+        expect_after=("web_events_2026_11", "event_time_idx"),
+        forbid_after=("web_events_2026_10", "web_events_2025_01"),
+    ),
 ]
 
 CASES_BY_ID = {case.id: case for case in CASES}

@@ -1,0 +1,19 @@
+GroupAggregate  (cost=9451.77..12817.64 rows=79197 width=44) (actual time=20.008..33.752 rows=14 loops=1)
+  Group Key: ((web_events.event_time)::date)
+  Buffers: shared hit=733
+  ->  Sort  (cost=9451.77..9649.76 rows=79197 width=14) (actual time=19.010..22.171 rows=80115 loops=1)
+        Sort Key: ((web_events.event_time)::date)
+        Sort Method: quicksort  Memory: 6326kB
+        Buffers: shared hit=733
+        ->  Bitmap Heap Scan on web_events_2026_11 web_events  (cost=23.29..3007.84 rows=79197 width=14) (actual time=0.191..9.321 rows=80115 loops=1)
+              Recheck Cond: ((event_time >= '2026-11-17 00:00:00'::timestamp without time zone) AND (event_time < '2026-12-01 00:00:00'::timestamp without time zone))
+              Rows Removed by Index Recheck: 3559
+              Heap Blocks: lossy=731
+              Buffers: shared hit=733
+              ->  Bitmap Index Scan on web_events_2026_11_event_time_idx  (cost=0.00..3.49 rows=85837 width=0) (actual time=0.018..0.019 rows=7310 loops=1)
+                    Index Cond: ((event_time >= '2026-11-17 00:00:00'::timestamp without time zone) AND (event_time < '2026-12-01 00:00:00'::timestamp without time zone))
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.111 ms
+Execution Time: 34.275 ms

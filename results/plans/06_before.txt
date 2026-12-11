@@ -1,0 +1,22 @@
+Finalize GroupAggregate  (cost=63469.51..74426.73 rows=78889 width=44) (actual time=96.637..102.236 rows=14 loops=1)
+  Group Key: ((event_time)::date)
+  Buffers: shared hit=1650 read=33386
+  ->  Gather Merge  (cost=63469.51..72454.51 rows=65740 width=44) (actual time=96.438..102.207 rows=42 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=1650 read=33386
+        ->  Partial GroupAggregate  (cost=62469.49..63866.46 rows=32870 width=44) (actual time=85.932..92.408 rows=14 loops=3)
+              Group Key: ((event_time)::date)
+              Buffers: shared hit=1650 read=33386
+              ->  Sort  (cost=62469.49..62551.66 rows=32870 width=14) (actual time=85.403..86.771 rows=26705 loops=3)
+                    Sort Key: ((event_time)::date)
+                    Sort Method: quicksort  Memory: 1842kB
+                    Buffers: shared hit=1650 read=33386
+                    Worker 0:  Sort Method: quicksort  Memory: 1857kB
+                    Worker 1:  Sort Method: quicksort  Memory: 1861kB
+                    ->  Parallel Seq Scan on web_events  (cost=0.00..60003.50 rows=32870 width=14) (actual time=76.393..80.448 rows=26705 loops=3)
+                          Filter: ((event_time >= '2026-11-17 00:00:00'::timestamp without time zone) AND (event_time < '2026-12-01 00:00:00'::timestamp without time zone))
+                          Rows Removed by Filter: 1306628
+                          Buffers: shared hit=1536 read=33386
+Planning Time: 0.094 ms
+Execution Time: 102.487 ms
