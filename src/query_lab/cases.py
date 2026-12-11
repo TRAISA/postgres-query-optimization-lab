@@ -40,6 +40,32 @@ class Case:
         return f"{self.id} {self.title}"
 
 
-CASES: list[Case] = []
+CASES: list[Case] = [
+    Case(
+        id="01",
+        slug="01_monthly_revenue_mv",
+        title="Monthly revenue by category",
+        technique="Materialized view, refreshed concurrently",
+        problem=(
+            "The overview page's trend chart joins every order line to its order, date, product "
+            "and category, then aggregates them, on every page load. The answer only changes "
+            "when new orders arrive, yet the database recomputes it for every viewer."
+        ),
+        fix=(
+            "Compute the chart's numbers once, in a materialized view of about 140 rows "
+            "(23 months x 6 categories), and point the dashboard at it. A unique index on "
+            "(month_start, category_name) allows `REFRESH MATERIALIZED VIEW CONCURRENTLY`, "
+            "which rebuilds the view without blocking dashboards that are reading it."
+        ),
+        tradeoff=(
+            "The numbers are only as fresh as the last refresh, and each refresh costs about as "
+            "much as one run of the old query. For a monthly trend chart, a refresh every hour "
+            "(or after each nightly load) is plenty; see `docs/refresh_strategy.md`. Inserts are "
+            "not slowed down, because the view is not maintained row by row."
+        ),
+        expect_after=("Scan on mv_monthly_category_revenue",),
+        forbid_after=("fact_order_items",),
+    ),
+]
 
 CASES_BY_ID = {case.id: case for case in CASES}

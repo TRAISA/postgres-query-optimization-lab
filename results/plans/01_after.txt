@@ -1,0 +1,4 @@
+Index Scan using ux_mv_monthly_category_revenue on mv_monthly_category_revenue  (cost=0.14..6.56 rows=138 width=28) (actual time=0.009..0.017 rows=138 loops=1)
+  Buffers: shared hit=3
+Planning Time: 0.020 ms
+Execution Time: 0.036 ms
