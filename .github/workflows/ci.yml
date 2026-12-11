@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # Fail (instead of skip) the database tests if PostgreSQL is not reachable.
+      REQUIRE_DB: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2  # setup-uv publishes exact version tags only
+        with:
+          enable-cache: true
+
+      - name: Start PostgreSQL 16 with the same settings as local runs
+        run: docker compose up -d --wait
+
+      - name: Install dependencies (Python version from .python-version)
+        run: uv sync --all-groups --locked
+
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Tests, including before/after result checks for every case
+        run: uv run pytest -v
+
+      # Timings on shared CI runners are not meaningful, so CI only checks that the whole
+      # benchmark runs end to end on a tiny dataset. The published numbers come from make bench.
+      - name: Benchmark runs end to end on a tiny dataset
+        run: |
+          uv run python -m query_lab.generate --scale 0.01
+          uv run python -m query_lab.bench
+          uv run python -m query_lab.top_queries

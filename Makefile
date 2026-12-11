@@ -9,7 +9,7 @@ help:
 	@echo setup    - install Python dependencies and start the tuned PostgreSQL in Docker
 	@echo data     - build the MapleCart warehouse inside PostgreSQL (about 2M order lines, 4M events)
 	@echo bench    - benchmark every case before and after its fix; writes results/ and docs/cases/
-	@echo run      - data, then bench
+	@echo run      - data, bench, then report: the whole study from scratch (about 3 minutes)
 	@echo top      - list the slowest queries from pg_stat_statements
 	@echo refresh  - refresh the case 1 materialized view without blocking readers
 	@echo report   - build the public case study: site/index.html and its PDF (needs Chrome or Edge)
@@ -28,7 +28,7 @@ data:
 bench:
 	$(PY).bench
 
-run: data bench
+run: data bench report
 
 top:
 	$(PY).top_queries

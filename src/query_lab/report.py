@@ -346,7 +346,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Build the static case study (web page + PDF).")
     parser.add_argument("--no-pdf", action="store_true", help="skip the PDF and README images")
     args = parser.parse_args()
-    for path in build_site(pdf=not args.no_pdf):
+    pdf = not args.no_pdf
+    if pdf and find_browser() is None:
+        print("Chrome or Edge not found (set CHROME_PATH): building the web page only")
+        pdf = False
+    for path in build_site(pdf=pdf):
         print(f"wrote {path.relative_to(PROJECT_ROOT)} ({path.stat().st_size / 1024:,.0f} KB)")
 
 
