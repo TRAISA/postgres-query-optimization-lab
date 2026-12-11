@@ -145,6 +145,30 @@ CASES: list[Case] = [
         expect_after=("WindowAgg", "ix_fact_orders_order_date"),
         forbid_after=("SubPlan",),
     ),
+    Case(
+        id="05",
+        slug="05_late_orders_partial_index",
+        title="Late open orders list",
+        technique="Partial index on in-transit orders",
+        problem=(
+            "The operations page lists in-transit orders that are past their estimated delivery "
+            "date. Only about 5% of orders are in transit at any time, but with no suitable "
+            "index every load scans the whole orders table and sorts the matches."
+        ),
+        fix=(
+            "A partial index on (estimated_delivery_date, order_id) `WHERE status = 'shipped'` "
+            "holds only in-transit orders, already in the list's sort order. Delivered orders "
+            "drop out of it, so it stays small however large the table grows."
+        ),
+        tradeoff=(
+            "The index is a fraction of the size of a full one, but new orders arrive in transit, "
+            "so each insert still updates it (see the write test). It only helps queries whose "
+            "WHERE clause matches `status = 'shipped'`; the planner ignores it for anything else."
+        ),
+        write_table="fact_orders",
+        expect_after=("ix_fact_orders_in_transit_eta",),
+        forbid_after=("Seq Scan",),
+    ),
 ]
 
 CASES_BY_ID = {case.id: case for case in CASES}

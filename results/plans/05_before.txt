@@ -1,0 +1,18 @@
+Limit  (cost=11478.67..11502.00 rows=200 width=30) (actual time=19.034..22.474 rows=200 loops=1)
+  Buffers: shared hit=6303
+  ->  Gather Merge  (cost=11478.67..14356.80 rows=24668 width=30) (actual time=19.032..22.457 rows=200 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=6303
+        ->  Sort  (cost=10478.65..10509.48 rows=12334 width=30) (actual time=15.926..15.932 rows=134 loops=3)
+              Sort Key: estimated_delivery_date, order_id
+              Sort Method: top-N heapsort  Memory: 39kB
+              Buffers: shared hit=6303
+              Worker 0:  Sort Method: top-N heapsort  Memory: 39kB
+              Worker 1:  Sort Method: top-N heapsort  Memory: 39kB
+              ->  Parallel Seq Scan on fact_orders  (cost=0.00..9945.58 rows=12334 width=30) (actual time=14.079..15.222 rows=3035 loops=3)
+                    Filter: ((estimated_delivery_date < '2026-11-30'::date) AND (status = 'shipped'::text))
+                    Rows Removed by Filter: 196542
+                    Buffers: shared hit=6173
+Planning Time: 0.073 ms
+Execution Time: 22.526 ms

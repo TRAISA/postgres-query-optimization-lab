@@ -1,0 +1,7 @@
+Limit  (cost=0.29..26.39 rows=200 width=30) (actual time=0.012..0.038 rows=200 loops=1)
+  Buffers: shared hit=6
+  ->  Index Scan using ix_fact_orders_in_transit_eta on fact_orders  (cost=0.29..3863.45 rows=29605 width=30) (actual time=0.012..0.029 rows=200 loops=1)
+        Index Cond: (estimated_delivery_date < '2026-11-30'::date)
+        Buffers: shared hit=6
+Planning Time: 0.045 ms
+Execution Time: 0.058 ms
