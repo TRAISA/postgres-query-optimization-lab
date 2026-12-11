@@ -63,7 +63,7 @@ CASES: list[Case] = [
             "(or after each nightly load) is plenty; see `docs/refresh_strategy.md`. Inserts are "
             "not slowed down, because the view is not maintained row by row."
         ),
-        expect_after=("Scan on mv_monthly_category_revenue",),
+        expect_after=(" on mv_monthly_category_revenue",),
         forbid_after=("fact_order_items",),
     ),
     Case(

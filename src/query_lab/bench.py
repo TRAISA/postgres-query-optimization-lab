@@ -23,6 +23,7 @@ import statistics
 import time
 from dataclasses import asdict, dataclass
 from datetime import date
+from pathlib import Path
 
 import pandas as pd
 import psycopg
@@ -186,6 +187,27 @@ def merge_csv(path, items: list, case_ids: set[str]) -> None:
     new.sort_values(keys).to_csv(path, index=False, lineterminator="\n")
 
 
+def host_description() -> str:
+    """'Windows 11, Intel(R) Core(TM) i7-..., 24 logical CPUs' on Windows, Linux and macOS."""
+    system, cpu = platform.system(), platform.processor() or platform.machine()
+    if system == "Windows":
+        build = int(platform.version().split(".")[-1])
+        system = f"Windows {'11' if build >= 22000 else platform.release()}"
+        try:
+            import winreg
+
+            key = winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+            )
+            cpu = winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+        except OSError:
+            pass
+    elif system == "Linux":
+        lines = Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines()
+        cpu = next((x.split(":", 1)[1].strip() for x in lines if x.startswith("model name")), cpu)
+    return f"{system}, {cpu}, {os.cpu_count()} logical CPUs"
+
+
 def machine_report(conn: psycopg.Connection) -> str:
     conn.execute("SET pg_stat_statements.track = 'none'")  # keep bookkeeping out of `make top`
     settings = {s: conn.execute(f"SHOW {s}").fetchone()[0] for s in SETTINGS}
@@ -203,8 +225,7 @@ def machine_report(conn: psycopg.Connection) -> str:
         f"{MAX_RUNS} timed runs ({MIN_RUNS} minimum, stopping after {BUDGET_S:.0f} s).",
         "",
         f"- Run date: {date.today().isoformat()}",
-        f"- Host: {platform.system()} {platform.release()}, {os.cpu_count()} logical CPUs "
-        f"({platform.processor() or platform.machine()})",
+        f"- Host: {host_description()}",
         "- PostgreSQL runs in Docker (postgres:16-alpine); docker-compose.yml fixes the settings",
         f"- Data: {counts[0]:,} orders, {counts[1]:,} order lines, {counts[2]:,} web events, "
         f"{counts[3]:,} customers (seed 42, scale 1.0)",

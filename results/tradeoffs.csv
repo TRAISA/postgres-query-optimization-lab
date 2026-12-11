@@ -1,0 +1,7 @@
+case_id,build_ms,extra_storage_bytes,new_objects,write_before_ms,write_after_ms,maintain_ms
+01,371.0,32768,mv_monthly_category_revenue 16384; ux_mv_monthly_category_revenue 16384,,,380.5
+02,258.9,34750464,ix_fact_orders_customer_history 34750464,47.152,87.307,
+03,0.9,0,,,,
+04,110.3,4341760,ix_fact_orders_order_date 4341760,44.114,60.734,
+05,70.5,999424,ix_fact_orders_in_transit_eta 999424,42.261,61.646,
+06,5759.1,34996224,web_events_2025_10 12697600; web_events_2025_12 12697600; web_events_2026_03 12697600; +72 more,104.878,116.72,
